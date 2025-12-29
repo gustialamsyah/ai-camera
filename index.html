@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI Vision Pro | Future Tech</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd"></script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;500;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <style>
+      body {
+        font-family: "Space Grotesk", sans-serif;
+      }
+
+      /* Efek Garis Scan yang Bergerak */
+      .scanline {
+        width: 100%;
+        height: 2px;
+        background: rgba(0, 255, 136, 0.5);
+        position: absolute;
+        top: 0;
+        z-index: 10;
+        animation: scan 3s linear infinite;
+        box-shadow: 0 0 15px #00ff88;
+      }
+
+      @keyframes scan {
+        0% {
+          top: 0%;
+        }
+        100% {
+          top: 100%;
+        }
+      }
+
+      .glass-card {
+        background: rgba(15, 23, 42, 0.8);
+        backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+      }
+
+      /* Kotak bidik di sudut kamera */
+      .corner {
+        position: absolute;
+        width: 20px;
+        height: 20px;
+        border: 2px solid #00ff88;
+      }
+    </style>
+  </head>
+  <body
+    class="bg-[#050810] text-slate-200 min-h-screen flex flex-col items-center justify-center p-4"
+  >
+    <div class="fixed top-0 left-0 w-full h-full overflow-hidden -z-10">
+      <div
+        class="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-emerald-900/20 rounded-full blur-[120px]"
+      ></div>
+      <div
+        class="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-blue-900/20 rounded-full blur-[120px]"
+      ></div>
+    </div>
+
+    <header class="text-center mb-8 animate-fade-in">
+      <div
+        class="inline-block px-3 py-1 border border-emerald-500/30 rounded-full bg-emerald-500/10 text-emerald-400 text-[10px] tracking-[0.2em] uppercase mb-4"
+      >
+        Neural Network System
+      </div>
+      <h1
+        class="text-4xl md:text-6xl font-bold tracking-tighter text-white mb-2"
+      >
+        NEURAL<span class="text-emerald-500 text-glow">EYE</span>
+      </h1>
+      <p class="text-slate-400 text-sm md:text-base font-light tracking-wide">
+        Autonomous Object Detection System v1.0
+      </p>
+    </header>
+
+    <main class="relative w-full max-w-2xl group">
+      <div
+        class="absolute -top-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 glass-card px-4 py-2 rounded-full border border-emerald-500/20"
+      >
+        <div
+          id="status-dot"
+          class="w-2 h-2 rounded-full bg-red-500 animate-pulse"
+        ></div>
+        <span
+          id="status-text"
+          class="text-[10px] uppercase font-bold tracking-widest text-emerald-100"
+          >Initializing Core...</span
+        >
+      </div>
+
+      <div
+        class="relative aspect-video rounded-2xl overflow-hidden border border-slate-700 bg-slate-900 shadow-[0_0_40px_rgba(0,0,0,0.5)]"
+      >
+        <div class="scanline"></div>
+        <div class="corner top-4 left-4 border-r-0 border-b-0"></div>
+        <div class="corner top-4 right-4 border-l-0 border-b-0"></div>
+        <div class="corner bottom-4 left-4 border-r-0 border-t-0"></div>
+        <div class="corner bottom-4 right-4 border-l-0 border-t-0"></div>
+
+        <video
+          id="webcam"
+          autoplay
+          muted
+          playsinline
+          class="w-full h-full object-cover grayscale-[20%]"
+        ></video>
+        <canvas
+          id="canvas"
+          class="absolute top-0 left-0 w-full h-full z-10"
+        ></canvas>
+      </div>
+
+      <div class="mt-6 grid grid-cols-2 gap-4">
+        <div class="glass-card p-4 rounded-xl border-l-4 border-l-emerald-500">
+          <p class="text-[10px] uppercase text-slate-500 font-bold mb-1">
+            Detected Object
+          </p>
+          <h3
+            id="last-object"
+            class="text-xl font-bold text-white uppercase tracking-tight"
+          >
+            -
+          </h3>
+        </div>
+        <div class="glass-card p-4 rounded-xl border-l-4 border-l-blue-500">
+          <p class="text-[10px] uppercase text-slate-500 font-bold mb-1">
+            System Load
+          </p>
+          <h3 class="text-xl font-bold text-white tracking-tight">STABLE</h3>
+        </div>
+      </div>
+    </main>
+
+    <footer class="mt-12 opacity-50 text-[10px] tracking-[0.3em] uppercase">
+      Encrypted Connection &bull; Ready to Scan
+    </footer>
+
+    <script>
+      const video = document.getElementById("webcam");
+      const canvas = document.getElementById("canvas");
+      const ctx = canvas.getContext("2d");
+      const statusText = document.getElementById("status-text");
+      const statusDot = document.getElementById("status-dot");
+      const lastObjectDisplay = document.getElementById("last-object");
+
+      let model;
+      let lastSpoken = "";
+      let lastTimeSpoken = 0;
+
+      function speak(text) {
+        const now = Date.now();
+        if (text !== lastSpoken || now - lastTimeSpoken > 4000) {
+          const utterance = new SpeechSynthesisUtterance(text);
+          utterance.lang = "en-US";
+          utterance.rate = 1.0;
+          window.speechSynthesis.speak(utterance);
+          lastSpoken = text;
+          lastTimeSpoken = now;
+        }
+      }
+
+      async function setupCamera() {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: "environment" },
+            audio: false,
+          });
+          video.srcObject = stream;
+          return new Promise((resolve) => {
+            video.onloadedmetadata = () => {
+              canvas.width = video.videoWidth;
+              canvas.height = video.videoHeight;
+              resolve(video);
+            };
+          });
+        } catch (err) {
+          statusText.innerText = "Camera Error";
+          statusDot.className = "w-2 h-2 rounded-full bg-red-600";
+        }
+      }
+
+      async function detect() {
+        const predictions = await model.detect(video);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        predictions.forEach((prediction) => {
+          const [x, y, width, height] = prediction.bbox;
+
+          // Neon UI Style Box
+          ctx.strokeStyle = "#00ff88";
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 5]); // Garis putus-putus biar keren
+          ctx.strokeRect(x, y, width, height);
+          ctx.setLineDash([]); // Reset garis
+
+          // Label Tag
+          ctx.fillStyle = "rgba(0, 255, 136, 0.8)";
+          ctx.fillRect(x, y - 25, width > 100 ? 100 : width, 25);
+
+          ctx.fillStyle = "#000";
+          ctx.font = "bold 12px 'Space Grotesk'";
+          ctx.fillText(prediction.class.toUpperCase(), x + 5, y - 8);
+
+          if (prediction.score > 0.65) {
+            lastObjectDisplay.innerText = prediction.class;
+            speak(`Target identified: ${prediction.class}`);
+          }
+        });
+
+        requestAnimationFrame(detect);
+      }
+
+      async function init() {
+        try {
+          model = await cocoSsd.load();
+          statusText.innerText = "System Ready";
+          statusDot.className = "w-2 h-2 rounded-full bg-yellow-500";
+
+          await setupCamera();
+
+          statusText.innerText = "Live Monitoring";
+          statusDot.className = "w-2 h-2 rounded-full bg-emerald-500";
+          detect();
+        } catch (e) {
+          console.error(e);
+        }
+      }
+
+      init();
+    </script>
+  </body>
+</html>
